@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Little Hero's Dino Hunt</title>
+<style>
+  :root { --ink:#2b2140; --sun:#ffcf3f; --pink:#ff6fa8; --sky:#7fd6ff; --leaf:#5cc96b; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#9be3ff;
+    font-family: "Trebuchet MS", "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif; color:var(--ink);
+    user-select:none; -webkit-user-select:none; touch-action:none; }
+  canvas { display:block; }
+  #hud { position:fixed; top:0; left:0; right:0; display:flex; gap:10px; align-items:center;
+    justify-content:space-between; padding:10px 14px; pointer-events:none; z-index:5; }
+  .pill { background:rgba(255,255,255,.88); border-radius:999px; padding:6px 14px; font-weight:800;
+    font-size:20px; box-shadow:0 3px 0 rgba(0,0,0,.15); display:flex; gap:8px; align-items:center; white-space:nowrap; }
+  #hud .left, #hud .right { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #hearts { letter-spacing:0; font-size:16px; }
+  .btn { pointer-events:auto; border:none; cursor:pointer; font:inherit; font-weight:900; color:var(--ink);
+    background:var(--sun); border-radius:999px; padding:8px 16px; font-size:18px; box-shadow:0 4px 0 #c99a12; }
+  .btn:active { transform:translateY(3px); box-shadow:0 1px 0 #c99a12; }
+  #progress { width:120px; height:14px; background:#e6e0f5; border-radius:8px; overflow:hidden; }
+  #progress > div { height:100%; width:0; background:linear-gradient(90deg,var(--leaf),var(--sun)); }
+  #toast { position:fixed; top:120px; left:50%; transform:translateX(-50%); font-size:28px; font-weight:900;
+    color:#fff; text-shadow:0 3px 0 rgba(0,0,0,.35), 0 0 12px rgba(0,0,0,.25); pointer-events:none; z-index:6;
+    text-align:center; opacity:0; transition:opacity .25s; width:90%; }
+  .overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:10;
+    background:radial-gradient(circle at 50% 40%, rgba(255,255,255,.55), rgba(90,60,160,.55)); }
+  .card { background:#fff; border-radius:28px; padding:26px 30px; max-width:520px; width:90%; text-align:center;
+    box-shadow:0 10px 0 rgba(0,0,0,.15); }
+  .card h1 { margin:0 0 6px; font-size:38px; color:var(--pink); line-height:1.05; }
+  .card p { font-size:18px; margin:8px 0; line-height:1.35; }
+  .card .big { font-size:24px; padding:14px 34px; margin-top:12px; }
+  .keys { font-size:15px; color:#6a5a8a; }
+  .stars { font-size:46px; letter-spacing:6px; margin:6px 0; }
+  .hidden { display:none !important; }
+  /* touch controls */
+  #touch { position:fixed; inset:auto 0 0 0; height:0; z-index:7; }
+  #stick { position:fixed; left:22px; bottom:22px; width:150px; height:150px; border-radius:50%;
+    background:rgba(255,255,255,.35); border:4px solid rgba(255,255,255,.75); touch-action:none; }
+  #knob { position:absolute; left:50%; top:50%; width:66px; height:66px; margin:-33px 0 0 -33px; border-radius:50%;
+    background:rgba(255,255,255,.92); box-shadow:0 3px 0 rgba(0,0,0,.2); }
+  #fire { position:fixed; right:26px; bottom:34px; width:120px; height:120px; border-radius:50%; border:none;
+    background:radial-gradient(circle at 35% 30%, #fff, #b9ecff 30%, #49b8ff); font-size:44px;
+    box-shadow:0 6px 0 #2c86c4; touch-action:none; color:#fff; }
+  #fire:active, #fire.on { transform:translateY(4px); box-shadow:0 2px 0 #2c86c4; }
+  #fire small { display:block; font-size:14px; font-weight:900; color:#1d5c8a; margin-top:-6px; }
+  @media (max-width:640px) { .pill { font-size:16px; padding:5px 10px; } #progress { width:70px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud">
+  <div class="left">
+    <div class="pill" id="hearts" title="Hearts">❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️</div>
+    <div class="pill" title="Stars">⭐ <span id="starCount">0</span>/<span id="starTotal">0</span></div>
+    <div class="pill" title="Friends made">🤗 <span id="friendCount">0</span>/<span id="friendTotal">0</span></div>
+  </div>
+  <div class="right">
+    <div class="pill" title="Distance to the dinosaur">🦕 <div id="progress"><div></div></div></div>
+    <button class="btn" id="musicBtn" title="Music on/off">🎵</button>
+    <button class="btn" id="soundBtn" title="All sound on/off">🔊</button>
+    <button class="btn" id="restartBtn" title="Start again">↻ Restart</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<div id="touch" class="hidden">
+  <div id="stick"><div id="knob"></div></div>
+  <button id="fire">🫧<small>BUBBLES</small></button>
+</div>
+
+<div class="overlay" id="startScreen">
+  <div class="card">
+    <h1>Little Hero's<br>Dino Hunt</h1>
+    <p>Somewhere past the meadow lives a <b>big, sleepy dinosaur</b>. Can our little caped hero find it?</p>
+    <p>Grumpy animals block the path! Blow <b>tickle bubbles</b> at them until they giggle and become your friends.</p>
+    <p class="keys">Move: arrow keys or W A S D &nbsp;·&nbsp; Bubbles: SPACE<br>On a tablet: drag the circle, tap the bubble button.</p>
+    <button class="btn big" id="playBtn">▶ Let's go!</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="oopsScreen">
+  <div class="card">
+    <h1>Oopsie-daisy!</h1>
+    <p>Our hero got bonked one too many times and needs a little nap. 😴</p>
+    <p>Have another go: the dinosaur is still waiting!</p>
+    <button class="btn big" id="retryBtn">↻ Try again</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="winScreen">
+  <div class="card">
+    <h1>You found the dinosaur!</h1>
+    <div class="stars" id="winStars">⭐⭐⭐</div>
+    <p id="winText"></p>
+    <button class="btn big" id="againBtn">↻ Play again</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const mat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...opts });
+function mesh(geo, material, x = 0, y = 0, z = 0, parent) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = false;
+  if (parent) parent.add(m);
+  return m;
+}
+const sphere = (r, w = 12, h = 10) => new THREE.SphereGeometry(r, w, h);
+const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+const cyl = (rt, rb, h, s = 10) => new THREE.CylinderGeometry(rt, rb, h, s);
+const cone = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
+
+// ---------- sound (Web Audio, no files) ----------
+const Sound = {
+  ctx: null, master: null, on: true,
+  init() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = 0.5;
+    this.master.connect(this.ctx.destination);
+  },
+  tone(freq, dur, { type = 'sine', vol = 0.3, slide = null, delay = 0, attack = 0.01 } = {}) {
+    if (!this.ctx || !this.on) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  },
+  bubble() { this.tone(rand(500, 700), 0.18, { slide: rand(1100, 1500), vol: 0.18 }); },
+  pop() { this.tone(rand(900, 1200), 0.07, { type: 'triangle', slide: 300, vol: 0.25 }); },
+  giggle() { for (let i = 0; i < 6; i++) this.tone(rand(700, 950) - i * 25, 0.09, { type: 'triangle', vol: 0.2, delay: i * 0.085, slide: 500 }); },
+  friend() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.18, { type: 'triangle', vol: 0.2, delay: i * 0.08 })); },
+  star() { this.tone(1319, 0.12, { type: 'triangle', vol: 0.2 }); this.tone(1760, 0.2, { type: 'triangle', vol: 0.18, delay: 0.07 }); },
+  honk() { this.tone(330, 0.22, { type: 'sawtooth', vol: 0.12, slide: 290 }); this.tone(338, 0.22, { type: 'square', vol: 0.05, slide: 300 }); },
+  boing() { this.tone(180, 0.3, { type: 'sine', slide: 520, vol: 0.25 }); },
+  snip() { this.tone(2200, 0.04, { type: 'square', vol: 0.06 }); this.tone(2000, 0.04, { type: 'square', vol: 0.06, delay: 0.07 }); },
+  oops() { this.tone(400, 0.3, { type: 'triangle', slide: 160, vol: 0.25 }); },
+  step() { this.tone(rand(120, 160), 0.05, { type: 'sine', vol: 0.06 }); },
+  snore() { this.tone(90, 0.9, { type: 'sawtooth', vol: 0.04, slide: 70, attack: 0.4 }); },
+  roar() { // a big friendly "ROOOAR-ha-ha"
+    this.tone(140, 0.7, { type: 'sawtooth', vol: 0.16, slide: 260, attack: 0.1 });
+    this.tone(70, 0.7, { type: 'square', vol: 0.06, slide: 130, attack: 0.1 });
+    for (let i = 0; i < 4; i++) this.tone(300 - i * 20, 0.12, { type: 'triangle', vol: 0.2, delay: 0.75 + i * 0.13 });
+  },
+  fanfare() {
+    const notes = [523, 659, 784, 1047, 784, 1047, 1319];
+    notes.forEach((f, i) => { this.tone(f, 0.25, { type: 'triangle', vol: 0.22, delay: i * 0.14 }); this.tone(f / 2, 0.25, { type: 'sine', vol: 0.12, delay: i * 0.14 }); });
+  },
+};
+
+// ---------- background music (Web Audio, composed here, loops forever) ----------
+// 8 bars of 8 eighth-notes. 0 = rest. Numbers are MIDI notes (72 = C5).
+const MELODY = [
+  72, 0, 76, 79, 76, 0, 72, 74,   76, 0, 72, 69, 72, 0, 0, 0,     // C  | Am
+  77, 0, 76, 74, 72, 0, 74, 76,   74, 0, 71, 67, 74, 76, 74, 0,   // F  | G
+  81, 0, 79, 77, 76, 0, 77, 0,    79, 0, 77, 76, 74, 0, 71, 0,    // F  | G
+  72, 74, 76, 79, 84, 0, 79, 0,   76, 0, 74, 0, 72, 0, 0, 0,      // C  | C
+];
+const CHORDS = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50], [41, 45, 48], [43, 47, 50], [48, 52, 55], [48, 52, 55]];
+const Music = {
+  on: true, playing: false, mode: 'adventure', step: 0, next: 0, timer: null, gain: null, noise: null,
+  setup() {
+    const ctx = Sound.ctx; if (!ctx || this.gain) return !!ctx;
+    this.gain = ctx.createGain(); this.gain.gain.value = this.on ? 0.55 : 0; this.gain.connect(Sound.master);
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf; return true;
+  },
+  start(mode = 'adventure') {
+    if (!this.setup()) return;
+    this.mode = mode;
+    if (this.playing) return;
+    this.playing = true; this.step = 0; this.next = Sound.ctx.currentTime + 0.15;
+    this.timer = setInterval(() => this.tick(), 25);
+  },
+  stop() { this.playing = false; clearInterval(this.timer); this.timer = null; },
+  toggle() { this.on = !this.on; if (this.gain) this.gain.gain.setTargetAtTime(this.on ? 0.55 : 0, Sound.ctx.currentTime, 0.05); },
+  tick() {
+    const ctx = Sound.ctx, spb = 60 / (this.mode === 'party' ? 152 : 118) / 2; // seconds per eighth note
+    if (this.next < ctx.currentTime - 0.2) this.next = ctx.currentTime + 0.05; // tab was asleep: don't burst
+    while (this.next < ctx.currentTime + 0.12) { this.play(this.step, this.next, spb); this.next += spb; this.step = (this.step + 1) % MELODY.length; }
+  },
+  note(midi, t, dur, type, vol) {
+    const ctx = Sound.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.gain); o.start(t); o.stop(t + dur + 0.05);
+  },
+  hit(t, { freq = 8000, type = 'highpass', vol = 0.05, dur = 0.05 } = {}) {
+    const ctx = Sound.ctx, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = this.noise; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.gain); s.start(t); s.stop(t + dur + 0.02);
+  },
+  kick(t) {
+    const ctx = Sound.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g); g.connect(this.gain); o.start(t); o.stop(t + 0.2);
+  },
+  play(step, t, spb) {
+    const party = this.mode === 'party', s = step % 8, bar = Math.floor(step / 8), chord = CHORDS[bar];
+    const shift = party ? 5 : 0; // the party version is brighter: up a fourth
+    const m = MELODY[step];
+    if (m) {
+      this.note(m + shift, t, spb * 1.7, 'triangle', 0.13);
+      this.note(m + shift + 12, t, spb * 0.9, 'sine', 0.03); // a little sparkle on top
+    }
+    if (s === 0 || s === 4) this.note(chord[0] - 12 + shift, t, spb * 1.8, 'triangle', 0.18); // bass
+    if (s === 6) this.note(chord[2] - 12 + shift, t, spb * 1.2, 'triangle', 0.12);
+    if (s === 0) for (const n of chord) this.note(n + 12 + shift, t, spb * 7.5, 'sine', 0.025); // soft pad
+    if (s === 2 || s === 6) for (const n of chord) this.note(n + 12 + shift, t, spb * 0.6, 'square', 0.012); // bouncy off-beat chords
+    if (s === 0 || s === 4 || (party && s % 2 === 0)) this.kick(t);
+    if (s % 2 === 1 || party) this.hit(t, { vol: party ? 0.05 : 0.035 });
+    if (party && (s === 2 || s === 6)) this.hit(t, { freq: 1500, type: 'bandpass', vol: 0.18, dur: 0.12 }); // clap
+  },
+};
+document.addEventListener('visibilitychange', () => {
+  if (!Sound.ctx) return;
+  if (document.hidden) Sound.ctx.suspend(); else Sound.ctx.resume();
+});
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9be3ff);
+scene.fog = new THREE.Fog(0x9be3ff, 45, 110);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 300);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x88cc66, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(12, 25, 10); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 70 });
+scene.add(sun, sun.target);
+
+// ---------- world ----------
+const MAX_HEARTS = 10;
+const LEVEL_END = -205;     // where the dinosaur lives
+const PATH_HALF = 13;       // how far left/right the hero can walk
+const RIVER_Z = -98, RIVER_HALF = 4, BRIDGE_HALF = 3.2;
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat(0x7ad46a));
+ground.rotation.x = -Math.PI / 2; ground.position.z = -100; ground.receiveShadow = true; scene.add(ground);
+const pathM = new THREE.Mesh(new THREE.PlaneGeometry(PATH_HALF * 2 + 2, 240), mat(0xf2d999));
+pathM.rotation.x = -Math.PI / 2; pathM.position.set(0, 0.01, -100); pathM.receiveShadow = true; scene.add(pathM);
+// clearing at the end
+const clearing = new THREE.Mesh(new THREE.CircleGeometry(22, 32), mat(0xa6e58a));
+clearing.rotation.x = -Math.PI / 2; clearing.position.set(0, 0.02, LEVEL_END - 4); clearing.receiveShadow = true; scene.add(clearing);
+
+// river + bridge
+const river = new THREE.Mesh(new THREE.PlaneGeometry(400, RIVER_HALF * 2), new THREE.MeshLambertMaterial({ color: 0x4fb3ff }));
+river.rotation.x = -Math.PI / 2; river.position.set(0, 0.04, RIVER_Z); scene.add(river);
+const bridge = new THREE.Group(); bridge.position.set(0, 0, RIVER_Z); scene.add(bridge);
+for (let i = 0; i < 9; i++) mesh(box(BRIDGE_HALF * 2 + 0.6, 0.3, 0.85), mat(i % 2 ? 0xc98a4b : 0xb37740), 0, 0.25, -RIVER_HALF + 0.5 + i * 0.95, bridge).receiveShadow = true;
+for (const s of [-1, 1]) {
+  mesh(box(0.25, 0.25, RIVER_HALF * 2 + 0.6), mat(0x8a5a2b), s * (BRIDGE_HALF + 0.2), 1.1, 0, bridge);
+  for (let i = 0; i < 4; i++) mesh(box(0.25, 0.9, 0.25), mat(0x8a5a2b), s * (BRIDGE_HALF + 0.2), 0.6, -RIVER_HALF + 0.3 + i * 2.6, bridge);
+}
+// lily pads / ripples on the river
+const rippleMat = new THREE.MeshLambertMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.7 });
+const ripples = [];
+for (let i = 0; i < 18; i++) {
+  const r = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.45, 16), rippleMat);
+  r.rotation.x = -Math.PI / 2;
+  let x = rand(-30, 30); if (Math.abs(x) < BRIDGE_HALF + 1) x += 8 * Math.sign(x || 1);
+  r.position.set(x, 0.06, RIVER_Z + rand(-3, 3)); r.userData.p = rand(0, 6); scene.add(r); ripples.push(r);
+}
+
+// trees, bushes, flowers, rocks
+function tree(x, z, s = 1) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s);
+  mesh(cyl(0.35, 0.5, 2.2, 7), mat(0x8b5a2b), 0, 1.1, 0, g);
+  const leafCols = [0x3fae4f, 0x4cc25c, 0x2f9a45, 0x66cc55];
+  if (Math.random() < 0.5) {
+    mesh(new THREE.IcosahedronGeometry(1.8, 0), mat(leafCols[(Math.random() * 4) | 0]), 0, 3.4, 0, g);
+    mesh(new THREE.IcosahedronGeometry(1.2, 0), mat(leafCols[(Math.random() * 4) | 0]), 0.6, 4.6, 0.2, g);
+  } else {
+    mesh(cone(1.9, 3.2, 7), mat(leafCols[(Math.random() * 4) | 0]), 0, 3.4, 0, g);
+    mesh(cone(1.4, 2.4, 7), mat(leafCols[(Math.random() * 4) | 0]), 0, 4.9, 0, g);
+  }
+  g.rotation.y = rand(0, 6); scene.add(g); return g;
+}
+for (let z = 10; z > -235; z -= 5.5) {
+  for (const s of [-1, 1]) {
+    if (Math.abs(z - RIVER_Z) < RIVER_HALF + 1) continue;
+    if (z < LEVEL_END + 14 && z > LEVEL_END - 22) { // ring the clearing instead
+      continue;
+    }
+    tree(s * rand(PATH_HALF + 3, PATH_HALF + 6), z + rand(-1.5, 1.5), rand(0.9, 1.3));
+    if (Math.random() < 0.7) tree(s * rand(PATH_HALF + 9, PATH_HALF + 20), z + rand(-2, 2), rand(1, 1.6));
+  }
+}
+for (let a = 0; a < Math.PI * 2; a += 0.32) {
+  const x = Math.sin(a) * 25, z = LEVEL_END - 4 + Math.cos(a) * 25;
+  if (z > LEVEL_END + 12 && Math.abs(x) < PATH_HALF + 2) continue; // leave the entrance open
+  tree(x, z, rand(1.1, 1.6));
+}
+const flowerCols = [0xff6fa8, 0xffe14d, 0xffffff, 0xb57bff, 0xff8a3d];
+for (let i = 0; i < 140; i++) {
+  const x = rand(-PATH_HALF - 10, PATH_HALF + 10), z = rand(-230, 8);
+  if (Math.abs(z - RIVER_Z) < RIVER_HALF + 0.5) continue;
+  const f = new THREE.Group(); f.position.set(x, 0, z); scene.add(f);
+  mesh(cyl(0.04, 0.04, 0.5, 4), mat(0x2f9a45), 0, 0.25, 0, f).castShadow = false;
+  mesh(sphere(0.18, 6, 5), mat(flowerCols[i % 5]), 0, 0.55, 0, f).castShadow = false;
+}
+for (let i = 0; i < 26; i++) {
+  const s = rand(0.4, 1.1), x = (Math.random() < 0.5 ? -1 : 1) * rand(PATH_HALF - 1, PATH_HALF + 2);
+  const z = rand(-200, 5); if (Math.abs(z - RIVER_Z) < RIVER_HALF + 1) continue;
+  mesh(new THREE.DodecahedronGeometry(s, 0), mat(0xb8b0c8), x, s * 0.5, z, scene);
+}
+// fluffy clouds
+const clouds = [];
+for (let i = 0; i < 12; i++) {
+  const c = new THREE.Group(); c.position.set(rand(-60, 60), rand(18, 28), rand(-230, 20));
+  for (let j = 0; j < 4; j++) { const p = mesh(sphere(rand(1.8, 3), 8, 6), mat(0xffffff), j * 2.2 - 3, rand(-0.5, 0.6), rand(-1, 1), c); p.castShadow = false; }
+  scene.add(c); clouds.push(c);
+}
+// signpost near the start
+{
+  const g = new THREE.Group(); g.position.set(10, 0, -4); scene.add(g);
+  mesh(cyl(0.12, 0.12, 2.4, 6), mat(0x8a5a2b), 0, 1.2, 0, g);
+  const sign = mesh(box(2.6, 0.8, 0.15), mat(0xffcf3f), 0.6, 2.1, 0, g);
+  mesh(cone(0.5, 0.7, 3), mat(0xffcf3f), 2.2, 2.1, 0, g).rotation.z = -Math.PI / 2;
+  g.rotation.y = Math.PI / 2 + 0.3; void sign;
+}
+
+// ---------- hero: a chunky toddler with a cape ----------
+function makeHero() {
+  // a cute little boy: big round head, tousled hair, sparkly eyes, t-shirt, shorts, sneakers and a cape
+  const g = new THREE.Group();
+  const skin = mat(0xffd5b5), shirt = mat(0x47b3ff), shorts = mat(0x2e4f9e), capeM = mat(0xff3d5a, { side: THREE.DoubleSide });
+  const hairM = mat(0x7a4420), shoeM = mat(0xff5a3c), soleM = mat(0xffffff), ink = mat(0x2b2140), white = mat(0xffffff);
+  const body = new THREE.Group(); g.add(body);
+  mesh(sphere(0.52), shirt, 0, 1.0, 0, body).scale.set(1, 1.1, 0.85);                 // little t-shirt tummy
+  mesh(cyl(0.5, 0.5, 0.18, 12), shirt, 0, 0.62, 0, body).scale.set(1, 1, 0.85);       // shirt hem
+  mesh(cyl(0.46, 0.42, 0.32, 12), shorts, 0, 0.48, 0, body).scale.set(1, 1, 0.85);    // shorts
+  mesh(sphere(0.2, 8, 6), mat(0xffe14d), 0, 1.08, 0.43, body).scale.set(1, 1, 0.3);   // star on the shirt
+  mesh(cyl(0.2, 0.22, 0.12, 10), skin, 0, 1.52, 0, body);                             // neck
+  // head: big and round, like a little kid's
+  const head = new THREE.Group(); head.position.set(0, 2.05, 0); body.add(head);
+  mesh(sphere(0.68, 16, 14), skin, 0, 0, 0, head);
+  // hair: a cap with a fringe at the front and messy tufts, plus a cowlick on top
+  mesh(new THREE.SphereGeometry(0.71, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), hairM, 0, 0.06, -0.03, head);
+  mesh(new THREE.SphereGeometry(0.7, 14, 8, Math.PI, Math.PI, 0, Math.PI * 0.62), hairM, 0, 0, -0.02, head); // back of the head
+  for (let i = -2; i <= 2; i++) { // fringe
+    const f = mesh(cone(0.16, 0.34, 5), hairM, i * 0.17, 0.42 - Math.abs(i) * 0.04, 0.5 - Math.abs(i) * 0.06, head);
+    f.rotation.x = Math.PI * 0.82; f.rotation.z = i * 0.15;
+  }
+  for (const [x, z, rz, rx] of [[-0.35, -0.2, 0.7, 0], [0.38, -0.15, -0.7, 0], [0, -0.45, 0, -0.7], [-0.25, -0.5, 0.4, -0.6], [0.25, -0.5, -0.4, -0.6]]) {
+    const t = mesh(cone(0.13, 0.32, 5), hairM, x, 0.55, z, head); t.rotation.z = rz; t.rotation.x = rx; // tufts
+  }
+  const cow = mesh(new THREE.TorusGeometry(0.12, 0.045, 6, 10, Math.PI * 1.4), hairM, 0.05, 0.8, 0, head); cow.rotation.y = Math.PI / 2; // cowlick
+  for (const s of [-1, 1]) {
+    // big sparkly eyes
+    const e = mesh(sphere(0.13, 10, 8), ink, s * 0.24, 0.0, 0.6, head); e.scale.set(1, 1.15, 0.6);
+    mesh(sphere(0.045, 6, 4), white, s * 0.24 + 0.04, 0.06, 0.67, head);
+    mesh(sphere(0.022, 5, 4), white, s * 0.24 - 0.04, -0.04, 0.67, head);
+    const brow = mesh(box(0.16, 0.04, 0.04), hairM, s * 0.24, 0.21, 0.62, head); brow.rotation.z = s * -0.15;
+    mesh(sphere(0.12, 8, 6), mat(0xff9fb0), s * 0.42, -0.17, 0.5, head).scale.set(1, 0.6, 0.4); // rosy cheeks
+    mesh(sphere(0.14, 8, 6), skin, s * 0.68, -0.02, 0, head).scale.set(0.6, 1, 1);             // ears
+  }
+  mesh(sphere(0.07, 8, 6), mat(0xf5b894), 0, -0.1, 0.68, head);                                // button nose
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12, Math.PI), mat(0xb3384f));
+  smile.position.set(0, -0.25, 0.6); smile.rotation.z = Math.PI; head.add(smile);
+  mesh(sphere(0.07, 6, 4), mat(0xff7f9a), 0, -0.33, 0.6, head).scale.set(1.2, 0.5, 0.5);       // tongue peeking out
+  // arms: short t-shirt sleeves, bare arms, chubby hands
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const a = new THREE.Group(); a.position.set(s * 0.52, 1.3, 0); body.add(a);
+    mesh(sphere(0.18, 8, 6), shirt, 0, -0.05, 0, a);
+    mesh(cyl(0.11, 0.11, 0.45, 7), skin, 0, -0.3, 0, a);
+    mesh(sphere(0.15, 8, 6), skin, 0, -0.56, 0, a);
+    a.rotation.z = s * 0.5; arms.push(a);
+  }
+  // bubble wand in right hand
+  const wand = new THREE.Group(); wand.position.set(0, -0.6, 0.12); arms[1].add(wand);
+  mesh(cyl(0.04, 0.04, 0.7, 5), mat(0xff6fa8), 0, 0, 0.3, wand).rotation.x = Math.PI / 2;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.04, 6, 14), mat(0xffe14d)); ring.position.set(0, 0, 0.72); wand.add(ring);
+  // legs: bare little legs and red sneakers
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const l = new THREE.Group(); l.position.set(s * 0.2, 0.4, 0); g.add(l);
+    mesh(cyl(0.11, 0.11, 0.3, 7), skin, 0, -0.12, 0, l);
+    mesh(sphere(0.18, 8, 6), shoeM, 0, -0.3, 0.07, l).scale.set(1, 0.65, 1.4);
+    mesh(box(0.3, 0.06, 0.48), soleM, 0, -0.39, 0.07, l);
+    legs.push(l);
+  }
+  // cape: a plane hanging behind, made of segments so it can flap
+  const capeGeo = new THREE.PlaneGeometry(1.0, 1.25, 4, 6);
+  capeGeo.translate(0, -0.62, 0);
+  const cape = new THREE.Mesh(capeGeo, capeM); cape.castShadow = true;
+  cape.position.set(0, 1.5, -0.45); body.add(cape);
+  cape.userData.base = capeGeo.attributes.position.array.slice();
+  g.userData = { body, head, arms, legs, cape, wand };
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+const hero = makeHero(); scene.add(hero);
+
+// ---------- animals ----------
+function eyes(parent, y, z, spread, r = 0.12) {
+  const out = [];
+  for (const s of [-1, 1]) {
+    const e = mesh(sphere(r, 8, 6), mat(0xffffff), s * spread, y, z, parent);
+    mesh(sphere(r * 0.55, 6, 4), mat(0x2b2140), 0, 0, r * 0.7, e);
+    const brow = mesh(box(r * 2.2, r * 0.45, r * 0.5), mat(0x2b2140), 0, r * 1.2, r * 0.3, e);
+    brow.rotation.z = s * -0.45; e.userData.brow = brow; out.push(e);
+  }
+  return out;
+}
+function makeCrab() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const red = mat(0xff5a3c);
+  mesh(sphere(0.8, 10, 8), red, 0, 0.7, 0, body).scale.set(1.3, 0.65, 1);
+  const es = [];
+  for (const s of [-1, 1]) {
+    mesh(cyl(0.06, 0.06, 0.5, 5), red, s * 0.3, 1.2, 0.35, body);
+    const e = mesh(sphere(0.16, 8, 6), mat(0xffffff), s * 0.3, 1.5, 0.35, body);
+    mesh(sphere(0.08, 6, 4), mat(0x2b2140), 0, 0, 0.12, e);
+    const brow = mesh(box(0.3, 0.07, 0.08), mat(0x2b2140), 0, 0.17, 0.08, e); brow.rotation.z = s * -0.5; e.userData.brow = brow; es.push(e);
+    const claw = new THREE.Group(); claw.position.set(s * 1.15, 0.8, 0.45); body.add(claw);
+    mesh(sphere(0.33, 8, 6), red, 0, 0, 0, claw).scale.set(1, 0.8, 1.2);
+    mesh(cone(0.14, 0.4, 5), red, s * -0.1, 0.25, 0.25, claw).rotation.x = -0.8;
+    for (let i = 0; i < 3; i++) mesh(cyl(0.05, 0.05, 0.7, 4), red, s * 0.9, 0.35, -0.3 + i * 0.3, body).rotation.z = s * 1.0;
+  }
+  return { g, body, eyes: es, kind: 'crab', name: 'Grumpy Crab', radius: 1.2, speed: 3.2, hp: 3, happyColor: 0xff9fb0, colorMesh: body.children[0] };
+}
+function makeGoose() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const white = mat(0xfafafa), orange = mat(0xff9a1f);
+  mesh(sphere(0.8, 10, 8), white, 0, 1.0, 0, body).scale.set(0.85, 0.8, 1.25);
+  mesh(cone(0.5, 0.8, 6), white, 0, 1.2, -1.0, body).rotation.x = -2.2; // tail
+  const neck = mesh(cyl(0.18, 0.24, 1.2, 7), white, 0, 1.9, 0.6, body); neck.rotation.x = 0.25;
+  const head = new THREE.Group(); head.position.set(0, 2.5, 0.8); body.add(head);
+  mesh(sphere(0.3, 10, 8), white, 0, 0, 0, head);
+  const beak = mesh(cone(0.14, 0.45, 6), orange, 0, -0.05, 0.4, head); beak.rotation.x = Math.PI / 2;
+  const es = eyes(head, 0.08, 0.2, 0.17, 0.09);
+  for (const s of [-1, 1]) {
+    mesh(cyl(0.05, 0.05, 0.6, 4), orange, s * 0.25, 0.3, 0, g);
+    mesh(box(0.3, 0.05, 0.35), orange, s * 0.25, 0.03, 0.1, g);
+    mesh(sphere(0.45, 8, 6), white, s * 0.6, 1.05, -0.1, body).scale.set(0.3, 0.7, 1.1); // wings
+  }
+  return { g, body, eyes: es, head, kind: 'goose', name: 'Honky Goose', radius: 1.1, speed: 4.2, hp: 3, happyColor: 0xfff3a0, colorMesh: body.children[0] };
+}
+function makeGoat() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const fur = mat(0xd9c3a0), dark = mat(0x6b5440);
+  mesh(sphere(0.85, 10, 8), fur, 0, 1.35, 0, body).scale.set(0.9, 0.85, 1.3);
+  const head = new THREE.Group(); head.position.set(0, 2.1, 1.1); body.add(head);
+  mesh(sphere(0.45, 10, 8), fur, 0, 0, 0, head).scale.set(0.9, 1, 1.1);
+  mesh(sphere(0.25, 8, 6), mat(0xf0e2cc), 0, -0.2, 0.38, head);
+  mesh(cone(0.12, 0.4, 5), mat(0xf5f0e8), 0, -0.55, 0.25, head).rotation.x = Math.PI; // beard
+  for (const s of [-1, 1]) {
+    const horn = mesh(cone(0.09, 0.6, 5), dark, s * 0.2, 0.45, -0.15, head); horn.rotation.x = -0.6; horn.rotation.z = s * -0.3;
+    mesh(sphere(0.15, 6, 4), fur, s * 0.45, 0.1, -0.05, head).scale.set(1.4, 0.5, 0.7); // ears
+  }
+  const es = eyes(head, 0.12, 0.35, 0.18, 0.1);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(cyl(0.11, 0.09, 1.0, 5), dark, sx * 0.4, 0.5, sz * 0.6, g);
+  return { g, body, eyes: es, head, kind: 'goat', name: 'Bouncy Goat', radius: 1.3, speed: 3.6, hp: 4, happyColor: 0xffd6ec, colorMesh: body.children[0] };
+}
+function makeHog() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const pink = mat(0x9a7bd6), snout = mat(0xc7b0f0);
+  mesh(sphere(0.95, 10, 8), pink, 0, 1.0, 0, body).scale.set(1, 0.85, 1.25);
+  mesh(cyl(0.28, 0.3, 0.25, 8), snout, 0, 1.1, 1.25, body).rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) {
+    mesh(cone(0.2, 0.4, 4), pink, s * 0.45, 1.85, 0.6, body);
+    mesh(sphere(0.06, 5, 4), mat(0x4a3a6a), s * 0.1, 1.12, 1.39, body);
+  }
+  const es = eyes(body, 1.45, 0.95, 0.3, 0.12);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(cyl(0.14, 0.14, 0.5, 6), pink, sx * 0.45, 0.25, sz * 0.6, g);
+  return { g, body, eyes: es, kind: 'hog', name: 'Snorty Hog', radius: 1.3, speed: 2.8, hp: 4, happyColor: 0xffb3e6, colorMesh: body.children[0] };
+}
+const MAKERS = { crab: makeCrab, goose: makeGoose, goat: makeGoat, hog: makeHog };
+const ANIMAL_SPAWNS = [
+  ['crab', -3, -32], ['crab', 4, -40],
+  ['goose', 0, -62], ['hog', -5, -78],
+  ['goat', 2, -118], ['goose', -6, -132],
+  ['crab', 6, -150], ['goat', -3, -160], ['hog', 4, -176],
+];
+
+// ---------- the big friendly dinosaur ----------
+function makeDino() {
+  const g = new THREE.Group(); g.position.set(0, 0, LEVEL_END - 6);
+  const green = mat(0x6fd36a), belly = mat(0xd8f7a8), spot = mat(0x48a84a), plateM = mat(0xffb03b);
+  const body = new THREE.Group(); g.add(body);
+  mesh(sphere(3, 14, 10), green, 0, 4.2, 0, body).scale.set(1, 0.8, 1.35);
+  mesh(sphere(2.4, 12, 8), belly, 0, 3.6, 0.9, body).scale.set(0.95, 0.7, 1.2);
+  for (let i = 0; i < 7; i++) mesh(sphere(rand(0.35, 0.6), 6, 5), spot, rand(-2, 2), rand(5.4, 6), rand(-2.5, 2.5), body).scale.y = 0.35;
+  for (let i = 0; i < 6; i++) { const p = mesh(cone(0.55, 1.1, 4), plateM, 0, 6.6 - Math.abs(i - 2.5) * 0.35, -2.6 + i * 1.05, body); p.rotation.y = Math.PI / 4; }
+  // neck + head (neck pivots so the head can come down to say hi)
+  const neck = new THREE.Group(); neck.position.set(0, 5.4, 3); body.add(neck);
+  mesh(cyl(0.9, 1.3, 5, 10), green, 0, 2.3, 0.6, neck).rotation.x = 0.25;
+  const head = new THREE.Group(); head.position.set(0, 4.9, 1.4); neck.add(head);
+  mesh(sphere(1.4, 12, 10), green, 0, 0, 0.3, head).scale.set(1, 0.85, 1.2);
+  mesh(sphere(0.8, 10, 8), belly, 0, -0.35, 1.3, head).scale.set(1.2, 0.6, 0.9);
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 6, 14, Math.PI), mat(0x2b6b2c));
+  mouth.position.set(0, -0.35, 1.75); mouth.rotation.z = Math.PI; head.add(mouth);
+  const lids = [];
+  for (const s of [-1, 1]) {
+    const e = mesh(sphere(0.35, 10, 8), mat(0xffffff), s * 0.65, 0.45, 1.05, head);
+    mesh(sphere(0.18, 8, 6), mat(0x2b2140), 0, 0, 0.25, e);
+    const lid = mesh(new THREE.SphereGeometry(0.38, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), green, 0, 0, 0, e); lid.rotation.x = 0.2; lids.push(lid);
+    mesh(sphere(0.3, 8, 6), mat(0xff9fb0), s * 0.95, -0.25, 1.0, head).scale.set(1, 0.6, 0.4);
+  }
+  // tail
+  const tail = new THREE.Group(); tail.position.set(0, 4, -3.6); body.add(tail);
+  for (let i = 0; i < 5; i++) mesh(sphere(1.2 - i * 0.2, 8, 6), green, 0, -i * 0.5, -i * 1.2, tail);
+  // legs
+  const legs = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const l = mesh(cyl(0.8, 0.9, 3, 8), green, sx * 1.9, 1.5, sz * 2.2, g); legs.push(l);
+    for (let t = -1; t <= 1; t++) mesh(sphere(0.2, 5, 4), mat(0xffffff), sx * 1.9 + t * 0.35, 0.15, sz * 2.2 + 0.75, g);
+  }
+  g.rotation.y = 0; // facing the hero (+z)
+  // Zzz bubbles
+  const zzz = [];
+  for (let i = 0; i < 3; i++) { const s = makeTextSprite('Z', 96, '#ffffff', '#5a4a9a'); s.scale.setScalar(1.2 + i * 0.4); scene.add(s); zzz.push(s); }
+  g.userData = { body, neck, head, tail, lids, mouth, legs, zzz };
+  scene.add(g);
+  return g;
+}
+function makeTextSprite(text, size, fill, stroke) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'); x.font = `900 ${size}px "Trebuchet MS", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 10; x.strokeStyle = stroke; x.strokeText(text, 64, 68); x.fillStyle = fill; x.fillText(text, 64, 68);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  return sp;
+}
+const dino = makeDino();
+
+// ---------- stars to collect ----------
+const starShape = new THREE.Shape();
+for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.25 : 0.6; i ? starShape.lineTo(Math.sin(a) * r, Math.cos(a) * r) : starShape.moveTo(Math.sin(a) * r, Math.cos(a) * r); }
+const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.2, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 });
+starGeo.center();
+const starMat = new THREE.MeshLambertMaterial({ color: 0xffd23f, emissive: 0x664400 });
+const STAR_SPOTS = [
+  [0, -12], [-6, -18], [6, -24], [-9, -48], [9, -55], [0, -70], [-10, -88], [0, -98], [8, -108],
+  [-8, -124], [10, -140], [0, -145], [-10, -168], [9, -184], [0, -190],
+];
+
+// ---------- particles ----------
+const particles = [];
+const partGeo = sphere(0.12, 6, 4);
+function burst(pos, color, n = 12, speed = 5, up = 4, life = 0.9, size = 1) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color, transparent: true }));
+    m.position.copy(pos); m.scale.setScalar(size * rand(0.7, 1.4));
+    const a = rand(0, Math.PI * 2);
+    m.userData = { v: new THREE.Vector3(Math.cos(a) * rand(0.3, 1) * speed, rand(0.5, 1) * up, Math.sin(a) * rand(0.3, 1) * speed), life, max: life };
+    scene.add(m); particles.push(m);
+  }
+}
+const heartTex = (() => { const s = makeTextSprite('♥', 110, '#ff4f8b', '#ffffff'); return s.material.map; })();
+const floaters = [];
+function floatSprite(pos, tex, scale = 1, life = 1.4) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.position.copy(pos); sp.scale.setScalar(scale); sp.userData = { life, max: life, vx: rand(-0.6, 0.6) };
+  scene.add(sp); floaters.push(sp);
+}
+const hahaTex = makeTextSprite('ha!', 64, '#ffffff', '#ff6fa8').material.map;
+const honkTex = makeTextSprite('HONK', 40, '#ffffff', '#ff9a1f').material.map;
+const grrTex = makeTextSprite('grr', 56, '#ffffff', '#7a4ab8').material.map;
+
+// confetti for the celebration
+const confetti = [];
+function confettiRain(center, n = 160) {
+  const cols = [0xff6fa8, 0xffe14d, 0x49b8ff, 0x5cc96b, 0xb57bff, 0xff8a3d];
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.18), new THREE.MeshBasicMaterial({ color: cols[i % cols.length], side: THREE.DoubleSide }));
+    m.position.set(center.x + rand(-14, 14), rand(10, 22), center.z + rand(-12, 12));
+    m.userData = { vy: rand(-3, -1.5), spin: new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6)), sway: rand(0, 6) };
+    scene.add(m); confetti.push(m);
+  }
+}
+
+// ---------- game state ----------
+const state = { mode: 'title', hearts: MAX_HEARTS, stars: 0, friends: 0, hurtT: 0, cool: 0, time: 0, hits: 0, won: false, dinoTickles: 0, celebrateT: 0 };
+let animals = [], stars = [], bubbles = [];
+const heroVel = new THREE.Vector3();
+let facing = Math.PI; // rotation.y; PI means looking toward -z
+
+function resetGame() {
+  for (const a of animals) scene.remove(a.g);
+  for (const s of stars) scene.remove(s);
+  for (const b of bubbles) scene.remove(b);
+  for (const p of particles) scene.remove(p);
+  for (const f of floaters) scene.remove(f);
+  for (const c of confetti) scene.remove(c);
+  animals = []; stars = []; bubbles = []; particles.length = 0; floaters.length = 0; confetti.length = 0;
+  Object.assign(state, { hearts: MAX_HEARTS, stars: 0, friends: 0, hurtT: 0, cool: 0, time: 0, hits: 0, won: false, dinoTickles: 0, celebrateT: 0, toldDino: false, toldRiver: false, knock: null });
+  hero.position.set(0, 0, 4); facing = Math.PI; hero.rotation.y = facing; heroVel.set(0, 0, 0);
+  for (const [kind, x, z] of ANIMAL_SPAWNS) {
+    const a = MAKERS[kind](); a.g.position.set(x, 0, z); a.home = new THREE.Vector3(x, 0, z);
+    a.maxHp = a.hp; a.state = 'idle'; a.t = rand(0, 5); a.bonk = 0; a.squish = 0; a.honkT = rand(1, 3);
+    a.g.rotation.y = 0; a.followIdx = -1;
+    a.g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    scene.add(a.g); animals.push(a);
+  }
+  for (const [x, z] of STAR_SPOTS) {
+    const s = new THREE.Mesh(starGeo, starMat); s.position.set(x, 1.2, z); s.castShadow = true;
+    s.userData.p = rand(0, 6); scene.add(s); stars.push(s);
+  }
+  // dino back to sleep
+  const d = dino.userData; d.neck.rotation.x = 0.9; d.lids.forEach(l => (l.visible = true)); d.mouth.scale.set(0.6, 0.4, 1);
+  dino.position.y = 0; dino.rotation.y = 0; state.dinoAwake = false;
+  $('starTotal').textContent = STAR_SPOTS.length; $('friendTotal').textContent = animals.length;
+  updateHud();
+  camera.position.set(0, 9, 17); camera.lookAt(0, 1, 0);
+}
+
+function updateHud() {
+  $('hearts').textContent = '❤️'.repeat(state.hearts) + '🤍'.repeat(MAX_HEARTS - state.hearts);
+  $('starCount').textContent = state.stars; $('friendCount').textContent = state.friends;
+  $('progress').firstElementChild.style.width = clamp((4 - hero.position.z) / (4 - LEVEL_END + 10), 0, 1) * 100 + '%';
+}
+let toastTimer = 0;
+function toast(msg, secs = 2) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; toastTimer = secs; }
+
+// ---------- input ----------
+const keys = {};
+let fireHeld = false;
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); fireHeld = true; if (state.mode === 'title') startGame(); }
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Enter' && state.mode !== 'play') { if (state.mode === 'title') startGame(); else restart(); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') fireHeld = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; fireHeld = false; });
+
+// touch joystick
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const stick = { x: 0, y: 0, id: null };
+if (isTouch) $('touch').classList.remove('hidden');
+const stickEl = $('stick'), knob = $('knob');
+function stickMove(e) {
+  const r = stickEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let dx = e.clientX - cx, dy = e.clientY - cy; const max = r.width / 2 - 10, d = Math.hypot(dx, dy);
+  if (d > max) { dx *= max / d; dy *= max / d; }
+  stick.x = dx / max; stick.y = dy / max; knob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+stickEl.addEventListener('pointerdown', e => { stick.id = e.pointerId; try { stickEl.setPointerCapture(e.pointerId); } catch (_) {} stickMove(e); Sound.init(); });
+stickEl.addEventListener('pointermove', e => { if (e.pointerId === stick.id) stickMove(e); });
+const stickEnd = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
+stickEl.addEventListener('pointerup', stickEnd); stickEl.addEventListener('pointercancel', stickEnd);
+const fireEl = $('fire');
+fireEl.addEventListener('pointerdown', e => { e.preventDefault(); fireHeld = true; fireEl.classList.add('on'); Sound.init(); });
+const fireUp = () => { fireHeld = false; fireEl.classList.remove('on'); };
+fireEl.addEventListener('pointerup', fireUp); fireEl.addEventListener('pointercancel', fireUp); fireEl.addEventListener('pointerleave', fireUp);
+
+// buttons
+function startGame() { Sound.init(); $('startScreen').classList.add('hidden'); state.mode = 'play'; toast('Find the big dinosaur! 🦕', 2.5); Music.start('adventure'); }
+function restart() {
+  ['oopsScreen', 'winScreen'].forEach(id => $(id).classList.add('hidden'));
+  resetGame(); state.mode = 'play'; Sound.init(); toast('Here we go again! 🦕', 2); Music.stop(); Music.start('adventure');
+}
+$('playBtn').onclick = startGame;
+$('retryBtn').onclick = restart; $('againBtn').onclick = restart;
+$('restartBtn').onclick = () => { if (state.mode === 'title') return startGame(); restart(); };
+$('musicBtn').onclick = e => { Music.toggle(); e.currentTarget.textContent = Music.on ? '🎵' : '🔕'; e.currentTarget.style.opacity = Music.on ? 1 : 0.6; e.currentTarget.blur(); };
+$('soundBtn').onclick = e => { Sound.on = !Sound.on; if (Sound.master) Sound.master.gain.value = Sound.on ? 0.5 : 0; e.currentTarget.textContent = Sound.on ? '🔊' : '🔇'; e.currentTarget.blur(); };
+$('restartBtn').addEventListener('click', e => e.currentTarget.blur());
+
+// ---------- bubbles ----------
+const bubbleGeo = sphere(0.35, 12, 10);
+function shootBubble() {
+  const wandPos = new THREE.Vector3(); hero.userData.wand.children[1].getWorldPosition(wandPos);
+  // gentle auto-aim: pick the nearest grumpy animal (or the sleepy dino) roughly in front
+  let dir = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+  let best = null, bestD = 16;
+  const targets = animals.filter(a => a.state !== 'happy').map(a => a.g.position);
+  if (!state.dinoAwake) targets.push(new THREE.Vector3(dino.position.x, 0, dino.position.z + 3));
+  for (const p of targets) {
+    const to = new THREE.Vector3(p.x - hero.position.x, 0, p.z - hero.position.z); const d = to.length();
+    if (d < bestD && to.normalize().dot(dir) > 0.55) { best = to; bestD = d; }
+  }
+  if (best) dir = best;
+  const b = new THREE.Mesh(bubbleGeo, new THREE.MeshLambertMaterial({ color: [0xbfeaff, 0xffd1f0, 0xd9ffd1][(Math.random() * 3) | 0], transparent: true, opacity: 0.7, emissive: 0x335577 }));
+  b.position.copy(wandPos); b.position.y = Math.max(b.position.y, 1.1);
+  b.userData = { v: dir.multiplyScalar(16), life: 1.3, wob: rand(0, 6) };
+  scene.add(b); bubbles.push(b); Sound.bubble();
+  hero.userData.arms[1].userData.puff = 0.25;
+}
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+const tmp = new THREE.Vector3();
+function update(dt) {
+  state.time += dt;
+  const t = state.time;
+  const H = hero.userData;
+
+  // environment motion
+  for (const c of clouds) { c.position.x += dt * 0.8; if (c.position.x > 70) c.position.x = -70; }
+  for (const r of ripples) { const s = 1 + ((t + r.userData.p) % 2) * 0.6; r.scale.setScalar(s); }
+  for (const s of stars) { s.rotation.y += dt * 2.5; s.position.y = 1.2 + Math.sin(t * 3 + s.userData.p) * 0.2; }
+
+  const playing = state.mode === 'play';
+  // ---- hero movement ----
+  let ix = 0, iz = 0;
+  if (playing && !state.won) {
+    if (keys.ArrowLeft || keys.KeyA) ix -= 1;
+    if (keys.ArrowRight || keys.KeyD) ix += 1;
+    if (keys.ArrowUp || keys.KeyW) iz -= 1;
+    if (keys.ArrowDown || keys.KeyS) iz += 1;
+    ix += stick.x; iz += stick.y;
+  }
+  const len = Math.hypot(ix, iz);
+  if (len > 1) { ix /= len; iz /= len; }
+  const SPEED = 7.5;
+  heroVel.x = lerp(heroVel.x, ix * SPEED, Math.min(1, dt * 10));
+  heroVel.z = lerp(heroVel.z, iz * SPEED, Math.min(1, dt * 10));
+  hero.position.x += heroVel.x * dt; hero.position.z += heroVel.z * dt;
+  // knock-back slide
+  if (state.knock) { hero.position.addScaledVector(state.knock, dt); state.knock.multiplyScalar(Math.pow(0.02, dt)); if (state.knock.length() < 0.2) state.knock = null; }
+  // bounds: the path, the river (only the bridge crosses) and the clearing
+  const inClearing = hero.position.z < LEVEL_END + 14;
+  const half = inClearing ? 19 : PATH_HALF;
+  hero.position.x = clamp(hero.position.x, -half, half);
+  hero.position.z = clamp(hero.position.z, LEVEL_END - 18, 8);
+  if (Math.abs(hero.position.z - RIVER_Z) < RIVER_HALF + 0.4 && Math.abs(hero.position.x) > BRIDGE_HALF - 0.4) {
+    hero.position.x = clamp(hero.position.x, -BRIDGE_HALF + 0.4, BRIDGE_HALF - 0.4);
+    if (!state.toldRiver) { state.toldRiver = true; toast('Splish! Use the bridge 🌉', 1.8); }
+  }
+  // don't walk through the dino
+  tmp.set(hero.position.x - dino.position.x, 0, hero.position.z - dino.position.z);
+  if (tmp.length() < 5.5) { tmp.setLength(5.5); hero.position.x = dino.position.x + tmp.x; hero.position.z = dino.position.z + tmp.z; }
+  hero.position.y = hero.position.z > RIVER_Z - RIVER_HALF && hero.position.z < RIVER_Z + RIVER_HALF ? 0.4 : 0;
+
+  const moving = Math.hypot(heroVel.x, heroVel.z) > 0.5;
+  if (moving) {
+    const target = Math.atan2(heroVel.x, heroVel.z);
+    let d = target - facing; d = Math.atan2(Math.sin(d), Math.cos(d)); facing += d * Math.min(1, dt * 12);
+  }
+  hero.rotation.y = facing;
+  // waddle animation
+  const walk = moving ? t * 12 : 0, amp = moving ? 1 : 0;
+  H.legs[0].rotation.x = Math.sin(walk) * 0.7 * amp; H.legs[1].rotation.x = -Math.sin(walk) * 0.7 * amp;
+  H.body.position.y = Math.abs(Math.sin(walk)) * 0.12 * amp + (state.won ? Math.abs(Math.sin(t * 8)) * 0.6 : 0);
+  H.body.rotation.z = Math.sin(walk) * 0.08 * amp;
+  H.arms[0].rotation.x = -Math.sin(walk) * 0.6 * amp + (state.won ? -2.6 : 0);
+  const puff = H.arms[1].userData.puff || 0; H.arms[1].userData.puff = Math.max(0, puff - dt);
+  H.arms[1].rotation.x = puff > 0 ? -1.4 : (state.won ? -2.6 : Math.sin(walk) * 0.6 * amp - 0.4);
+  H.head.rotation.z = Math.sin(t * 2) * 0.05;
+  if (moving && Math.sin(walk) > 0.97 && !state.stepped) { Sound.step(); state.stepped = true; } else if (Math.sin(walk) < 0.9) state.stepped = false;
+  // cape flutter
+  const cp = H.cape.geometry.attributes.position, base = H.cape.userData.base, sp = Math.hypot(heroVel.x, heroVel.z);
+  for (let i = 0; i < cp.count; i++) {
+    const y = base[i * 3 + 1], x = base[i * 3], k = -y / 1.25;
+    cp.array[i * 3 + 2] = base[i * 3 + 2] - k * (0.15 + sp * 0.09) + Math.sin(t * 10 + k * 4 + x * 2) * 0.07 * k * (0.4 + sp * 0.12);
+  }
+  cp.needsUpdate = true; H.cape.rotation.x = -0.1 - sp * 0.04;
+  // hurt flash
+  if (state.hurtT > 0) { state.hurtT -= dt; hero.visible = Math.floor(state.hurtT * 12) % 2 === 0; } else hero.visible = true;
+
+  // ---- shooting ----
+  state.cool -= dt;
+  if (playing && fireHeld && state.cool <= 0 && !state.won) { shootBubble(); state.cool = 0.28; }
+
+  // ---- bubbles ----
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i], u = b.userData; u.life -= dt;
+    b.position.addScaledVector(u.v, dt); b.position.y += Math.sin(t * 8 + u.wob) * dt * 0.8;
+    b.scale.setScalar(1 + Math.sin(t * 14 + u.wob) * 0.08);
+    let popped = u.life <= 0;
+    if (!popped) for (const a of animals) {
+      if (a.state === 'happy') continue;
+      tmp.set(b.position.x - a.g.position.x, 0, b.position.z - a.g.position.z);
+      if (tmp.length() < a.radius + 0.4) { popped = true; tickle(a); break; }
+    }
+    if (!popped && !state.dinoAwake) {
+      tmp.set(b.position.x - dino.position.x, 0, b.position.z - dino.position.z);
+      if (tmp.length() < 5.5) { popped = true; tickleDino(); }
+    }
+    if (popped) { burst(b.position, 0xdff6ff, 6, 2.5, 2, 0.4, 0.7); if (u.life > 0) Sound.pop(); scene.remove(b); bubbles.splice(i, 1); }
+  }
+
+  // ---- animals ----
+  const friends = animals.filter(a => a.state === 'happy');
+  for (const a of animals) {
+    a.t += dt;
+    const p = a.g.position;
+    const toHero = tmp.set(hero.position.x - p.x, 0, hero.position.z - p.z); const dist = toHero.length();
+    a.squish = Math.max(0, a.squish - dt * 3);
+    if (a.state !== 'happy') {
+      const awake = dist < 16 && playing && !state.won;
+      // moodiness shows in the eyebrows; they relax as tickles land
+      const mood = a.hp / a.maxHp;
+      for (const e of a.eyes) e.userData.brow.rotation.z = Math.sign(e.position.x) * -0.5 * mood;
+      let vx = 0, vz = 0;
+      if (awake) {
+        if (dist > 0.1) { vx = toHero.x / dist; vz = toHero.z / dist; }
+        const spd = a.speed * (0.6 + 0.4 * mood);
+        if (a.kind === 'crab') { // scuttles sideways in a wiggly line
+          vx += Math.cos(a.t * 3) * 0.9; p.x += vx * spd * dt; p.z += vz * spd * dt * 0.8;
+          a.g.rotation.y = 0; a.body.position.y = Math.abs(Math.sin(a.t * 14)) * 0.1;
+          if (Math.random() < dt * 0.6) Sound.snip();
+        } else if (a.kind === 'goat') { // hops in big boingy arcs
+          const hop = Math.sin(a.t * 4.5); a.body.position.y = Math.max(0, hop) * 1.4;
+          a.g.position.y = 0; if (hop > 0) { p.x += vx * spd * 1.4 * dt; p.z += vz * spd * 1.4 * dt; }
+          if (hop > 0.98 && !a.boinged) { Sound.boing(); a.boinged = true; } if (hop < 0) a.boinged = false;
+          a.g.rotation.y = Math.atan2(vx, vz);
+        } else if (a.kind === 'goose') { // waddles fast with neck stretched, honking
+          p.x += vx * spd * dt; p.z += vz * spd * dt; a.g.rotation.y = Math.atan2(vx, vz);
+          a.body.rotation.z = Math.sin(a.t * 14) * 0.15; a.head.position.z = 0.8 + Math.sin(a.t * 7) * 0.25;
+          a.honkT -= dt; if (a.honkT <= 0) { a.honkT = rand(1.2, 2.4); Sound.honk(); floatSprite(tmp.set(p.x, 3.4, p.z).clone(), honkTex, 1.6, 1); }
+        } else { // hog: slow trot with a little charge
+          const charge = (a.t % 3) < 0.8 ? 2.2 : 0.7; p.x += vx * spd * charge * dt; p.z += vz * spd * charge * dt;
+          a.g.rotation.y = Math.atan2(vx, vz); a.body.position.y = Math.abs(Math.sin(a.t * 10)) * 0.15;
+          a.honkT -= dt; if (a.honkT <= 0) { a.honkT = rand(2, 3.5); floatSprite(tmp.set(p.x, 3, p.z).clone(), grrTex, 1.4, 0.9); Sound.tone(110, 0.25, { type: 'sawtooth', vol: 0.08, slide: 80 }); }
+        }
+        // don't wander too far from home
+        tmp.set(p.x - a.home.x, 0, p.z - a.home.z); if (tmp.length() > 14) { tmp.setLength(14); p.x = a.home.x + tmp.x; p.z = a.home.z + tmp.z; }
+        // bonk the hero
+        const d2 = Math.hypot(hero.position.x - p.x, hero.position.z - p.z);
+        if (d2 < a.radius + 0.6 && state.hurtT <= 0) hurtHero(a);
+      } else { // idle: little wiggle at home
+        a.body.position.y = Math.abs(Math.sin(a.t * 2)) * 0.1; a.g.rotation.y = Math.sin(a.t * 0.7) * 0.6;
+        p.x = lerp(p.x, a.home.x, dt * 0.5); p.z = lerp(p.z, a.home.z, dt * 0.5);
+      }
+      p.x = clamp(p.x, -PATH_HALF, PATH_HALF);
+    } else {
+      // happy friends trot along behind the hero in a line, hopping with joy
+      const idx = friends.indexOf(a);
+      const leader = idx === 0 ? hero.position : friends[idx - 1].g.position;
+      tmp.set(leader.x - p.x, 0, leader.z - p.z); const d = tmp.length(), gap = idx === 0 ? 3 : 2.6;
+      if (state.won) { // dance circle around the dino
+        const ang = t * 0.6 + idx * (Math.PI * 2 / friends.length), R = 10;
+        p.x = lerp(p.x, dino.position.x + Math.sin(ang) * R, dt * 2); p.z = lerp(p.z, dino.position.z + 3 + Math.cos(ang) * R, dt * 2);
+        a.g.rotation.y += dt * 4; a.body.position.y = Math.abs(Math.sin(t * 7 + idx)) * 0.9;
+      } else if (d > gap) {
+        tmp.setLength(Math.min(d - gap, 9 * dt * (d > 8 ? 2 : 1)));
+        p.add(tmp); a.g.rotation.y = Math.atan2(tmp.x, tmp.z);
+        a.body.position.y = Math.abs(Math.sin(a.t * 10)) * 0.35;
+      } else a.body.position.y = Math.abs(Math.sin(a.t * 5)) * 0.15;
+      for (const e of a.eyes) e.userData.brow.rotation.z = Math.sign(e.position.x) * 0.35;
+      if (Math.random() < dt * 0.15) floatSprite(tmp.set(p.x, 2.6, p.z).clone(), heartTex, 0.8, 1.2);
+      // stay out of the water
+      if (Math.abs(p.z - RIVER_Z) < RIVER_HALF) p.x = clamp(p.x, -BRIDGE_HALF, BRIDGE_HALF);
+    }
+    const sq = 1 + a.squish * 0.35; a.body.scale.set(sq, 1 / sq, sq);
+  }
+
+  // ---- stars ----
+  for (let i = stars.length - 1; i >= 0; i--) {
+    const s = stars[i];
+    if (Math.hypot(s.position.x - hero.position.x, s.position.z - hero.position.z) < 1.4) {
+      burst(s.position, 0xffe14d, 14, 4, 4, 0.7); Sound.star(); scene.remove(s); stars.splice(i, 1);
+      state.stars++; updateHud();
+    }
+  }
+
+  // ---- the dino ----
+  const D = dino.userData;
+  const dHero = Math.hypot(hero.position.x - dino.position.x, hero.position.z - dino.position.z);
+  if (!state.dinoAwake) {
+    D.body.scale.y = 1 + Math.sin(t * 1.3) * 0.03; // sleepy breathing
+    D.zzz.forEach((z, i) => {
+      const k = (t * 0.5 + i / 3) % 1;
+      z.visible = true; z.position.set(dino.position.x + 2 + k * 2, 9 + k * 4, dino.position.z + 4); z.material.opacity = 1 - k;
+    });
+    if (Math.sin(t * 1.3) > 0.995 && dHero < 40) Sound.snore();
+    if (dHero < 28 && !state.toldDino && playing) { state.toldDino = true; toast('Shh… a sleepy dinosaur! Tickle it with bubbles! 🫧', 3.5); }
+    D.tail.rotation.y = Math.sin(t * 0.8) * 0.1;
+  } else {
+    D.zzz.forEach(z => (z.visible = false));
+    D.neck.rotation.x = lerp(D.neck.rotation.x, state.won ? -0.15 + Math.sin(t * 3) * 0.15 : 0.15, dt * 2);
+    D.tail.rotation.y = Math.sin(t * 5) * 0.5;
+    D.head.rotation.z = Math.sin(t * 2.5) * 0.15;
+    dino.position.y = state.won ? Math.abs(Math.sin(t * 3)) * 0.8 : 0;
+    D.mouth.scale.lerp(tmp.set(1.1, 1.1, 1), dt * 3);
+  }
+  // celebration
+  if (state.won) {
+    state.celebrateT += dt;
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i], u = c.userData;
+      c.position.y += u.vy * dt; c.position.x += Math.sin(t * 2 + u.sway) * dt;
+      c.rotation.x += u.spin.x * dt; c.rotation.y += u.spin.y * dt;
+      if (c.position.y < 0.05) { c.position.y = 0.05; u.vy = 0; u.spin.set(0, 0, 0); c.rotation.set(-Math.PI / 2, 0, c.rotation.z); }
+    }
+    if (Math.random() < dt * 3) burst(new THREE.Vector3(dino.position.x + rand(-8, 8), rand(6, 12), dino.position.z + rand(-2, 8)), [0xff6fa8, 0xffe14d, 0x49b8ff][(Math.random() * 3) | 0], 18, 6, 3, 1.2, 1.3);
+    if (state.celebrateT > 4.5 && state.mode === 'play') showWin();
+  }
+
+  // ---- particles & floaters ----
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const m = particles[i], u = m.userData; u.life -= dt;
+    m.position.addScaledVector(u.v, dt); u.v.y -= 9 * dt; m.material.opacity = Math.max(0, u.life / u.max);
+    if (u.life <= 0) { scene.remove(m); m.material.dispose(); particles.splice(i, 1); }
+  }
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i], u = f.userData; u.life -= dt;
+    f.position.y += dt * 1.5; f.position.x += u.vx * dt; f.material.opacity = Math.min(1, u.life / u.max * 2);
+    if (u.life <= 0) { scene.remove(f); f.material.dispose(); floaters.splice(i, 1); }
+  }
+
+  // ---- camera ----
+  const camTarget = state.won
+    ? tmp.set(dino.position.x + Math.sin(t * 0.3) * 28, 12, dino.position.z + Math.cos(t * 0.3) * 28)
+    : tmp.set(hero.position.x * 0.6, 7.5, hero.position.z + 10.5);
+  camera.position.lerp(camTarget, Math.min(1, dt * 3));
+  const look = state.won ? new THREE.Vector3(dino.position.x, 5.5, dino.position.z) : new THREE.Vector3(hero.position.x * 0.8, 1.5, hero.position.z - 5);
+  camera.lookAt(look);
+  sun.position.set(hero.position.x + 12, 25, hero.position.z + 10); sun.target.position.set(hero.position.x, 0, hero.position.z - 4);
+
+  if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').style.opacity = 0; }
+  if (playing) updateHud();
+}
+
+function tickle(a) {
+  a.hp--; a.squish = 1; a.t += 0.3; state.hits++;
+  floatSprite(new THREE.Vector3(a.g.position.x, 2.8, a.g.position.z), hahaTex, 1.2, 0.8);
+  Sound.tone(rand(600, 800), 0.1, { type: 'triangle', vol: 0.15, slide: 1000 });
+  if (a.hp <= 0) befriend(a);
+}
+function befriend(a) {
+  a.state = 'happy';
+  a.colorMesh.material = mat(a.happyColor);
+  burst(new THREE.Vector3(a.g.position.x, 1.5, a.g.position.z), 0xff6fa8, 18, 5, 5, 1);
+  for (let i = 0; i < 3; i++) floatSprite(new THREE.Vector3(a.g.position.x + rand(-0.6, 0.6), 2.5 + i * 0.4, a.g.position.z), heartTex, 0.9, 1.4);
+  Sound.giggle(); setTimeout(() => Sound.friend(), 450);
+  state.friends++; updateHud();
+  const lines = { crab: 'The crab giggled and wants a hug! 🦀', goose: 'Honk-honk-hee-hee! New goose friend! 🪿', goat: 'The goat is boinging with joy! 🐐', hog: 'Snort-giggle! The hog is your buddy! 💜' };
+  toast(lines[a.kind] || 'New friend!', 2.2);
+}
+function tickleDino() {
+  if (state.dinoAwake) return;
+  state.dinoTickles++;
+  const D = dino.userData; D.body.scale.y = 1.08;
+  floatSprite(new THREE.Vector3(dino.position.x + rand(-2, 2), 8, dino.position.z + 3), hahaTex, 1.8, 1);
+  Sound.tone(200 + state.dinoTickles * 60, 0.2, { type: 'triangle', vol: 0.2, slide: 400 });
+  if (state.dinoTickles === 1) toast('It\'s waking up… more bubbles!', 2);
+  if (state.dinoTickles >= 4) wakeDino();
+}
+function wakeDino() {
+  state.dinoAwake = true; state.won = true; state.celebrateT = 0;
+  const D = dino.userData; D.lids.forEach(l => (l.visible = false));
+  Music.stop(); Sound.roar(); setTimeout(() => Sound.fanfare(), 1300); setTimeout(() => Sound.giggle(), 2600);
+  setTimeout(() => { if (state.won) Music.start('party'); }, 3000);
+  confettiRain(dino.position);
+  for (let i = 0; i < 8; i++) floatSprite(new THREE.Vector3(dino.position.x + rand(-3, 3), 9 + rand(0, 2), dino.position.z + 4), heartTex, 1.6, 2.2);
+  toast('ROOOAR-ha-ha! The dinosaur is your best friend! 🦕💚', 4);
+}
+function hurtHero(a) {
+  state.hearts--; state.hurtT = 1.6; updateHud(); Sound.oops();
+  tmp.set(hero.position.x - a.g.position.x, 0, hero.position.z - a.g.position.z).setLength(14); state.knock = tmp.clone();
+  a.squish = 0.6;
+  const bonks = { crab: 'Pinch! Bubble that crab! 🫧', goose: 'HONK! The goose bumped you!', goat: 'Boing! Headbutt!', hog: 'Snort! Bumped!' };
+  if (state.hearts <= 0) { state.mode = 'oops'; Music.stop(); setTimeout(() => $('oopsScreen').classList.remove('hidden'), 500); }
+  else toast(bonks[a.kind], 1.5);
+}
+function showWin() {
+  state.mode = 'win';
+  const total = STAR_SPOTS.length, fTotal = animals.length;
+  let n = 1; if (state.stars >= total * 0.5) n++; if (state.stars === total && state.hearts >= MAX_HEARTS - 2) n++; else if (state.stars >= total * 0.8 && state.hearts >= MAX_HEARTS / 2) n++;
+  n = Math.min(3, n);
+  $('winStars').textContent = '⭐'.repeat(n) + '☆'.repeat(3 - n);
+  $('winText').innerHTML = `You collected <b>${state.stars}</b> of ${total} stars and made <b>${state.friends}</b> of ${fTotal} animal friends.<br>${n === 3 ? 'Super hero! 🦸' : 'Can you get all the stars next time?'}`;
+  $('winScreen').classList.remove('hidden');
+}
+
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+resetGame();
+renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); renderer.render(scene, camera); });
+window.__game = { state, hero, animals: () => animals, dino, Music, Sound }; // handy for testing
+</script>
+</body>
+</html>
