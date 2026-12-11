@@ -36,6 +36,16 @@
   .keys { font-size:15px; color:#6a5a8a; }
   .stars { font-size:46px; letter-spacing:6px; margin:6px 0; }
   .hidden { display:none !important; }
+  .tickleMeter { position:fixed; left:0; top:0; z-index:5; pointer-events:none; background:rgba(255,255,255,.88);
+    border-radius:999px; padding:3px 8px; display:flex; gap:3px; align-items:center; font-size:15px; box-shadow:0 3px 0 rgba(0,0,0,.15); }
+  .tickleMeter i { width:10px; height:10px; border-radius:50%; background:#e6e0f5; transition:background .2s, transform .2s; }
+  .tickleMeter i.on { background:#ff6fa8; transform:scale(1.15); }
+  #partyBanner { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:6; pointer-events:none;
+    background:rgba(255,255,255,.88); border-radius:999px; padding:8px 20px; box-shadow:0 4px 0 rgba(0,0,0,.15);
+    display:flex; gap:14px; align-items:center; white-space:nowrap; font-weight:900; font-size:20px; animation:bannerIn .6s ease-out; }
+  #partyBanner .tip { font-size:16px; color:#6a5a8a; }
+  @keyframes bannerIn { from { transform:translate(-50%, 120px); } to { transform:translate(-50%, 0); } }
+  @media (max-width:640px) { #partyBanner { flex-direction:column; gap:2px; border-radius:22px; font-size:17px; } }
   /* touch controls */
   /* a ring appears under the finger while it drags, anywhere on the screen */
   #stick { position:fixed; left:0; top:0; width:150px; height:150px; margin:-75px 0 0 -75px; border-radius:50%;
@@ -72,7 +82,7 @@
 <div class="overlay" id="startScreen">
   <div class="card">
     <h1>Little Hero's<br>Dino Hunt</h1>
-    <p>Somewhere past the meadow live <b>two big, sleepy dinosaurs</b>. Can our little caped hero find them?</p>
+    <p>Somewhere past the meadow live <b>three big, sleepy dinosaurs</b>. Can our little caped hero find them?</p>
     <p>Grumpy animals block the path! Blow <b>tickle bubbles</b> at them until they giggle and become your friends.</p>
     <p class="keys">Move: arrow keys or W A S D &nbsp;·&nbsp; Bubbles: SPACE<br>On a tablet: drag your finger anywhere to walk, tap anywhere for bubbles.</p>
     <button class="btn big" id="playBtn">▶ Let's go!</button>
@@ -88,14 +98,7 @@
   </div>
 </div>
 
-<div class="overlay hidden" id="winScreen">
-  <div class="card">
-    <h1>You found the dinosaurs!</h1>
-    <div class="stars" id="winStars">⭐⭐⭐</div>
-    <p id="winText"></p>
-    <button class="btn big" id="againBtn">↻ Play again</button>
-  </div>
-</div>
+<div id="partyBanner" class="hidden"><span id="partyScore"></span><span class="tip">Tap anywhere for fireworks! 🎆</span></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -835,15 +838,16 @@ function makeDino(x = 0) {
   // Zzz bubbles
   const zzz = [];
   for (let i = 0; i < 3; i++) { const s = makeTextSprite('Z', 96, '#ffffff', '#5a4a9a'); s.scale.setScalar(1.2 + i * 0.4); scene.add(s); zzz.push(s); }
-  g.userData = { body, neck, head, tail, lids, mouth, legs, zzz, sleepNeck: 0.9, awakeNeck: 0.15, radius: 5.5, name: 'long-neck' };
+  g.userData = { body, neck, head, tail, lids, mouth, legs, zzz, sleepNeck: 0.9, awakeNeck: 0.15, radius: 5.5, name: 'long-neck', icon: '🦕' };
   scene.add(g);
   return g;
 }
 // a T-rex with real T-rex proportions: a level body balanced by a long stiff tail, a big deep head
 // with a long jaw, strong bent hind legs and tiny two-fingered arms. Friendly eyes and blunt teeth for little ones.
-function makeTRex(x = 0) {
+function makeTRex(x = 0, look = {}) {
+  const { skinC = 0x7d7446, darkC = 0x544b2c, bellyC = 0xd9cc9c, zzzC = '#6a5a3a', name = 'T-rex' } = look;
   const g = new THREE.Group(); g.position.set(x, 0, LEVEL_END - 5);
-  const skin = mat(0x7d7446), dark = mat(0x544b2c), belly = mat(0xd9cc9c), claw = mat(0xf2ead2), mouthM = mat(0x5a2a22);
+  const skin = mat(skinC), dark = mat(darkC), belly = mat(bellyC), claw = mat(0xf2ead2), mouthM = mat(0x5a2a22);
   const ell = (r, sx, sy, sz, m, px, py, pz, parent) => { const e = mesh(sphere(r, 12, 9), m, px, py, pz, parent); e.scale.set(sx, sy, sz); return e; };
   const body = new THREE.Group(); g.add(body);
   // level torso: deep chest at the front, strong hips at the back
@@ -901,8 +905,8 @@ function makeTRex(x = 0) {
     for (const t of [-1, 0, 1]) { const c = mesh(cone(0.13, 0.4, 5), claw, s * 1.3 + t * 0.3, 0.22, 0.8 + (t === 0 ? 0.1 : 0), g); c.rotation.x = Math.PI / 2; }
   }
   const zzz = [];
-  for (let i = 0; i < 3; i++) { const s = makeTextSprite('Z', 96, '#ffffff', '#6a5a3a'); s.scale.setScalar(1.1 + i * 0.4); scene.add(s); zzz.push(s); }
-  g.userData = { body, neck, head, jaw, tail, lids, mouth, legs, zzz, sleepNeck: 0.6, awakeNeck: 0.05, radius: 4.5, name: 'T-rex' };
+  for (let i = 0; i < 3; i++) { const s = makeTextSprite('Z', 96, '#ffffff', zzzC); s.scale.setScalar(1.1 + i * 0.4); scene.add(s); zzz.push(s); }
+  g.userData = { body, neck, head, jaw, tail, lids, mouth, legs, zzz, sleepNeck: 0.6, awakeNeck: 0.05, radius: 4.5, name, icon: '🦖' };
   scene.add(g);
   return g;
 }
@@ -913,10 +917,31 @@ function makeTextSprite(text, size, fill, stroke) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
   return sp;
 }
-const dino = makeDino(-6); cartoonify(dino, 0.07);
-const trex = makeTRex(7); cartoonify(trex, 0.07);
-const dinos = [dino, trex];
-const DINO_MID = new THREE.Vector3(0.5, 0, LEVEL_END - 5.5); // between the two: where the party happens
+const dino = makeDino(0); cartoonify(dino, 0.07);
+const trex = makeTRex(-11, { name: 'brown T-rex' }); cartoonify(trex, 0.07);
+const yellowRex = makeTRex(11, { skinC: 0xf2c440, darkC: 0xc98a1e, bellyC: 0xfff0c2, zzzC: '#b07a10', name: 'yellow T-rex' }); cartoonify(yellowRex, 0.07);
+const dinos = [trex, dino, yellowRex];
+const TICKLES_TO_WAKE = 8;
+// a row of dots that follows each sleeping dino on screen and fills up with every tickle
+function drawMeter(dd) {
+  const u = dd.userData;
+  u.meter.querySelectorAll('i').forEach((dot, i) => dot.classList.toggle('on', i < u.tickles));
+}
+for (const dd of dinos) {
+  const el = document.createElement('div'); el.className = 'tickleMeter hidden';
+  el.innerHTML = dd.userData.icon + '<i></i>'.repeat(TICKLES_TO_WAKE);
+  document.body.appendChild(el); dd.userData.meter = el;
+}
+const meterPos = new THREE.Vector3();
+function placeMeter(dd, show) {
+  const el = dd.userData.meter;
+  if (!show) { el.classList.add('hidden'); return; }
+  meterPos.set(dd.position.x, 9, dd.position.z + 3).project(camera);
+  if (meterPos.z > 1) { el.classList.add('hidden'); return; }
+  const x = clamp((meterPos.x + 1) / 2 * innerWidth, 85, innerWidth - 85), y = clamp((1 - meterPos.y) / 2 * innerHeight, 120, innerHeight - 40);
+  el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`; el.classList.remove('hidden');
+}
+const DINO_MID = new THREE.Vector3(0, 0, LEVEL_END - 5.5); // the middle of the three: where the party happens
 
 // ---------- stars to collect ----------
 const starShape = new THREE.Shape();
@@ -1008,9 +1033,10 @@ function resetGame() {
   // dino back to sleep
   for (const dd of dinos) {
     const d = dd.userData; d.neck.rotation.x = d.sleepNeck; d.lids.forEach(l => (l.visible = true)); d.mouth.scale.set(0.6, 0.4, 1);
-    dd.position.y = 0; dd.rotation.y = 0; d.awake = false; d.tickles = 0; if (d.jaw) d.jaw.rotation.x = 0;
+    dd.position.y = 0; dd.rotation.y = 0; d.awake = false; d.tickles = 0; d.wiggle = 0; drawMeter(dd); placeMeter(dd, false); if (d.jaw) d.jaw.rotation.x = 0;
   }
   state.dinoAwake = false;
+  resetParty();
   $('starTotal').textContent = STAR_SPOTS.length; $('friendTotal').textContent = animals.length;
   updateHud();
   camera.position.set(0, 9, 17); camera.lookAt(0, 1, 0);
@@ -1029,7 +1055,7 @@ const keys = {};
 let fireHeld = false;
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code === 'Space') { e.preventDefault(); fireHeld = true; if (state.mode === 'title') startGame(); }
+  if (e.code === 'Space') { e.preventDefault(); fireHeld = true; if (state.mode === 'title') startGame(); else if (state.won && !e.repeat) launchRocket(); }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.code === 'Enter' && state.mode !== 'play') { if (state.mode === 'title') startGame(); else restart(); }
 });
@@ -1084,7 +1110,8 @@ document.addEventListener('pointermove', e => {
 function pointerEnd(e, cancelled) {
   const t = touches.get(e.pointerId); if (!t) return;
   touches.delete(e.pointerId);
-  if (!cancelled && !t.moved && performance.now() - t.t < TAP_MS && state.mode === 'play' && !state.won) {
+  if (!cancelled && !t.moved && performance.now() - t.t < TAP_MS && state.mode === 'play' && state.won) { partyTap(e.clientX, e.clientY); tapPop(e.clientX, e.clientY); }
+  else if (!cancelled && !t.moved && performance.now() - t.t < TAP_MS && state.mode === 'play' && !state.won) {
     if (queuedShots.length < 3) queuedShots.push(targetAtScreen(e.clientX, e.clientY)); tapPop(e.clientX, e.clientY);
   }
   if (e.pointerId === stick.id) stickRelease();
@@ -1095,11 +1122,11 @@ document.addEventListener('pointercancel', e => pointerEnd(e, true));
 // buttons
 function startGame() { Sound.init(); $('startScreen').classList.add('hidden'); state.mode = 'play'; toast('Find the big dinosaurs! 🦕🦖', 2.5); Music.start('adventure'); }
 function restart() {
-  ['oopsScreen', 'winScreen'].forEach(id => $(id).classList.add('hidden'));
+  ['oopsScreen', 'partyBanner'].forEach(id => $(id).classList.add('hidden'));
   resetGame(); state.mode = 'play'; Sound.init(); toast('Here we go again! 🦕', 2); Music.stop(); Music.start('adventure');
 }
 $('playBtn').onclick = startGame;
-$('retryBtn').onclick = restart; $('againBtn').onclick = restart;
+$('retryBtn').onclick = restart;
 $('restartBtn').onclick = () => { if (state.mode === 'title') return startGame(); restart(); };
 $('musicBtn').onclick = e => { Music.toggle(); e.currentTarget.textContent = Music.on ? '🎵' : '🔕'; e.currentTarget.style.opacity = Music.on ? 1 : 0.6; e.currentTarget.blur(); };
 $('soundBtn').onclick = e => { Sound.on = !Sound.on; if (Sound.master) Sound.master.gain.value = Sound.on ? 0.5 : 0; e.currentTarget.textContent = Sound.on ? '🔊' : '🔇'; e.currentTarget.blur(); };
@@ -1121,7 +1148,7 @@ function targetAtScreen(x, y) {
     if (d < reach && d < bestD) { best = tgt; bestD = d; }
   };
   for (const a of animals) if (a.state !== 'happy') check(a.g.position, 0.8, 110, animalTarget(a));
-  dinos.forEach((dd, i) => { if (!dd.userData.awake) check(dd.position, 4, 170, dinoTargets[i]); });
+  dinos.forEach((dd, i) => { if (!dd.userData.awake) check(dd.position, 4, 140, dinoTargets[i]); });
   return best;
 }
 // Tapped empty grass? Aim at the nearest grumpy animal in any direction, so no turning around is needed.
@@ -1332,7 +1359,7 @@ function update(dt) {
       tmp.set(leader.x - p.x, 0, leader.z - p.z); const d = tmp.length(), gap = idx === 0 ? 3 : 2.6;
       if (state.won) { // dance circle around the dino
         const ang = t * 0.6 + idx * (Math.PI * 2 / friends.length), R = 10;
-        p.x = lerp(p.x, DINO_MID.x + Math.sin(ang) * R * 1.3, dt * 2); p.z = lerp(p.z, DINO_MID.z + 3 + Math.cos(ang) * R, dt * 2);
+        p.x = lerp(p.x, DINO_MID.x + Math.sin(ang) * R * 1.7, dt * 2); p.z = lerp(p.z, DINO_MID.z + 3 + Math.cos(ang) * R, dt * 2);
         a.g.rotation.y += dt * 4; a.body.position.y = Math.abs(Math.sin(t * 7 + idx)) * 0.9;
       } else if (d > gap) {
         tmp.setLength(Math.min(d - gap, 9 * dt * (d > 8 ? 2 : 1)));
@@ -1362,12 +1389,15 @@ function update(dt) {
     const dHero = Math.hypot(hero.position.x - dd.position.x, hero.position.z - dd.position.z);
     if (!D.awake) {
       D.body.scale.y = 1 + Math.sin(t * 1.3 + D.radius) * 0.03; // sleepy breathing
+      D.wiggle = Math.max(0, (D.wiggle || 0) - dt * 1.5);
+      D.body.rotation.z = Math.sin(t * 22) * 0.06 * D.wiggle * (1 + D.tickles / 3);
+      placeMeter(dd, dHero < 45 && state.mode === 'play');
       D.zzz.forEach((z, i) => {
         const k = (t * 0.5 + i / 3 + D.radius * 0.17) % 1;
         z.visible = true; z.position.set(dd.position.x + 2 + k * 2, 9 + k * 4, dd.position.z + 4); z.material.opacity = 1 - k;
       });
       if (Math.sin(t * 1.3 + D.radius) > 0.995 && dHero < 40) Sound.snore();
-      if (dHero < 28 && !state.toldDino && playing) { state.toldDino = true; toast('Shh… two sleepy dinosaurs! Tickle them with bubbles! 🫧', 3.5); }
+      if (dHero < 28 && !state.toldDino && playing) { state.toldDino = true; toast('Shh… three sleepy dinosaurs! Tickle them with bubbles! 🫧', 3.5); }
       D.tail.rotation.y = Math.sin(t * 0.8) * 0.1;
     } else {
       D.zzz.forEach(z => (z.visible = false));
@@ -1376,7 +1406,10 @@ function update(dt) {
       D.head.rotation.z = Math.sin(t * 2.5 + D.radius) * 0.15;
       dd.position.y = state.won ? Math.abs(Math.sin(t * 3 + D.radius)) * 0.8 : 0;
       D.mouth.scale.lerp(tmp.set(1.1, 1.1, 1), dt * 3);
-      if (D.jaw) D.jaw.rotation.x = lerp(D.jaw.rotation.x, state.won ? 0.3 + Math.sin(t * 6) * 0.15 : 0.12, dt * 4);
+      D.roarT = Math.max(0, (D.roarT || 0) - dt);
+      if (D.jaw) D.jaw.rotation.x = lerp(D.jaw.rotation.x, D.roarT > 0 ? 0.6 : state.won ? 0.3 + Math.sin(t * 6) * 0.15 : 0.12, dt * 6);
+      if (D.roarT > 0) D.neck.rotation.x = lerp(D.neck.rotation.x, D.awakeNeck - 0.55, dt * 6);
+      dd.rotation.y = state.won ? Math.sin(t * 1.5 + D.radius) * 0.35 : 0; // swaying to the music
     }
   }
   // celebration
@@ -1389,13 +1422,13 @@ function update(dt) {
       if (c.position.y < 0.05) { c.position.y = 0.05; u.vy = 0; u.spin.set(0, 0, 0); c.rotation.set(-Math.PI / 2, 0, c.rotation.z); }
     }
     if (Math.random() < dt * 3) burst(new THREE.Vector3(DINO_MID.x + rand(-12, 12), rand(6, 12), DINO_MID.z + rand(-2, 8)), [0xff6fa8, 0xffe14d, 0x49b8ff][(Math.random() * 3) | 0], 18, 6, 3, 1.2, 1.3);
-    if (state.celebrateT > 4.5 && state.mode === 'play') showWin();
+    updateParty(dt, t);
   }
 
   // ---- particles & floaters ----
   for (let i = particles.length - 1; i >= 0; i--) {
     const m = particles[i], u = m.userData; u.life -= dt;
-    m.position.addScaledVector(u.v, dt); u.v.y -= 9 * dt; m.material.opacity = Math.max(0, u.life / u.max);
+    m.position.addScaledVector(u.v, dt); if (u.floaty) { u.v.multiplyScalar(Math.pow(0.25, dt)); u.v.y -= 2 * dt; } else u.v.y -= 9 * dt; m.material.opacity = Math.max(0, u.life / u.max);
     if (u.life <= 0) { scene.remove(m); m.material.dispose(); particles.splice(i, 1); }
   }
   for (let i = floaters.length - 1; i >= 0; i--) {
@@ -1406,10 +1439,10 @@ function update(dt) {
 
   // ---- camera ----
   const camTarget = state.won
-    ? tmp.set(DINO_MID.x + Math.sin(t * 0.3) * 34, 14, DINO_MID.z + Math.cos(t * 0.3) * 34)
+    ? tmp.set(DINO_MID.x + Math.sin(Math.sin(state.celebrateT * 0.22) * 0.9) * 36, 13, DINO_MID.z + Math.cos(Math.sin(state.celebrateT * 0.22) * 0.9) * 36)
     : tmp.set(hero.position.x * 0.6, 7.5, hero.position.z + 10.5);
   camera.position.lerp(camTarget, Math.min(1, dt * 3));
-  const look = state.won ? new THREE.Vector3(DINO_MID.x, 7, DINO_MID.z) : new THREE.Vector3(hero.position.x * 0.8, 1.5, hero.position.z - 5);
+  const look = state.won ? new THREE.Vector3(DINO_MID.x, 9, DINO_MID.z - 4) : new THREE.Vector3(hero.position.x * 0.8, 1.5, hero.position.z - 5);
   camera.lookAt(look);
   sky.position.copy(camera.position);
   sun.position.set(hero.position.x + 12, 25, hero.position.z + 10); sun.target.position.set(hero.position.x, 0, hero.position.z - 4);
@@ -1437,27 +1470,124 @@ function befriend(a) {
 function tickleDino(dd) {
   const D = dd.userData;
   if (D.awake) return;
-  D.tickles++; D.body.scale.y = 1.08;
-  floatSprite(new THREE.Vector3(dd.position.x + rand(-2, 2), 8, dd.position.z + 3), hahaTex, 1.8, 1);
-  Sound.tone(200 + D.tickles * 60, 0.2, { type: 'triangle', vol: 0.2, slide: 400 });
-  if (D.tickles === 1) toast(`The ${D.name} is waking up… more bubbles!`, 2);
-  if (D.tickles >= 3) wakeDino(dd);
+  D.tickles++; D.body.scale.y = 1.08; D.wiggle = 1; drawMeter(dd);
+  floatSprite(new THREE.Vector3(dd.position.x + rand(-2, 2), 8, dd.position.z + 3), hahaTex, 1.4 + D.tickles * 0.12, 1);
+  Sound.tone(200 + D.tickles * 45, 0.2, { type: 'triangle', vol: 0.2, slide: 400 });
+  const left = TICKLES_TO_WAKE - D.tickles;
+  if (D.tickles === 1) toast(`Hee-hee! The ${D.name} is ticklish! Keep going! 🫧`, 2);
+  else if (D.tickles === Math.ceil(TICKLES_TO_WAKE / 2)) { D.lids[0].visible = false; Sound.giggle(); toast(`One eye is open! 👀 ${left} more!`, 2); }
+  else if (left === 2) { toast('Almost awake… 2 more!', 1.6); }
+  if (D.tickles >= TICKLES_TO_WAKE) wakeDino(dd);
 }
 function wakeDino(dd) {
-  const D = dd.userData; D.awake = true; D.lids.forEach(l => (l.visible = false));
-  Sound.roar();
+  const D = dd.userData; D.awake = true; D.lids.forEach(l => (l.visible = false)); placeMeter(dd, false);
+  Sound.roar(); D.body.rotation.z = 0;
+  floatSprite(new THREE.Vector3(dd.position.x, 12, dd.position.z + 3), roarTex, 3.2, 1.6);
   for (let i = 0; i < 5; i++) floatSprite(new THREE.Vector3(dd.position.x + rand(-3, 3), 9 + rand(0, 2), dd.position.z + 4), heartTex, 1.4, 2);
   if (!dinos.every(x => x.userData.awake)) {
-    const other = dinos.find(x => !x.userData.awake).userData.name;
-    toast(`ROOOAR-ha-ha! Now wake up the ${other}! 🫧`, 3);
+    const sleepy = dinos.filter(x => !x.userData.awake).map(x => x.userData.name);
+    toast(`ROOOAR-ha-ha! Now wake up the ${sleepy.join(' and the ')}! 🫧`, 3);
     return;
   }
   state.dinoAwake = true; state.won = true; state.celebrateT = 0;
+  queuedShots.length = 0;
   Music.stop(); setTimeout(() => Sound.fanfare(), 1300); setTimeout(() => Sound.giggle(), 2600);
   setTimeout(() => { if (state.won) Music.start('party'); }, 3000);
   confettiRain(DINO_MID);
   for (let i = 0; i < 8; i++) floatSprite(new THREE.Vector3(DINO_MID.x + rand(-8, 8), 9 + rand(0, 2), DINO_MID.z + 4), heartTex, 1.6, 2.2);
   toast('ROOOAR-ha-ha! The dinosaurs are your best friends! 🦕🦖💚', 4);
+}
+
+// ---------- the never-ending dino dance party ----------
+const roarTex = makeTextSprite('ROAR!', 40, '#ffffff', '#e2452b').material.map;
+const yayTex = makeTextSprite('yay!', 56, '#ffffff', '#49b8ff').material.map;
+const PARTY_COLS = [0xff6fa8, 0xffe14d, 0x49b8ff, 0x5cc96b, 0xb57bff, 0xff8a3d, 0xffffff];
+// a rainbow that grows up behind the dinosaurs
+const rainbow = new THREE.Group();
+[0xff4f4f, 0xff9a3d, 0xffe14d, 0x5cc96b, 0x49b8ff, 0x9a6bff].forEach((c, i) => {
+  const band = new THREE.Mesh(new THREE.TorusGeometry(28 - i * 1.1, 0.6, 6, 48, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85 }));
+  rainbow.add(band);
+});
+rainbow.position.set(DINO_MID.x, 0, DINO_MID.z - 22); scene.add(rainbow);
+const rockets = [];
+const party = { nextRocket: 0, nextRoar: 0, nextConfetti: 0, nextSong: 0, roarer: 0, bannerShown: false };
+function resetParty() {
+  for (const r of rockets) scene.remove(r); rockets.length = 0;
+  rainbow.visible = false; rainbow.scale.setScalar(0.001);
+  Object.assign(party, { nextRocket: 0, nextRoar: 0, nextConfetti: 0, nextSong: 0, roarer: 0, bannerShown: false });
+  $('partyBanner').classList.add('hidden');
+}
+Sound.whoosh = function () { this.tone(300, 0.7, { type: 'sine', vol: 0.05, slide: 1400, attack: 0.3 }); };
+Sound.boom = function () {
+  if (!this.ctx || !this.on) return;
+  this.tone(120, 0.4, { type: 'sine', vol: 0.18, slide: 50 });
+  this.clicks(this.ctx.currentTime + 0.12, 10, rand(0.03, 0.06), 0.06, 5000); // crackle
+};
+function launchRocket(target) {
+  const color = PARTY_COLS[(Math.random() * PARTY_COLS.length) | 0];
+  const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color }));
+  m.scale.setScalar(2.2);
+  const top = target ? target.clone() : new THREE.Vector3(DINO_MID.x + rand(-18, 18), rand(16, 24), DINO_MID.z + rand(-10, 6));
+  m.position.set(top.x + rand(-2, 2), 0.5, top.z + rand(-2, 2));
+  m.userData = { color, top, speed: rand(20, 26) };
+  scene.add(m); rockets.push(m); Sound.whoosh();
+}
+function fireworkBurst(pos, color) {
+  const n = LOW_POWER ? 34 : 56, second = PARTY_COLS[(Math.random() * PARTY_COLS.length) | 0];
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color: i % 3 ? color : second, transparent: true }));
+    m.position.copy(pos); m.scale.setScalar(rand(1.4, 2.2));
+    const v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(7, 10));
+    m.userData = { v, life: rand(1.2, 1.7), max: 1.6, floaty: true };
+    scene.add(m); particles.push(m);
+  }
+  Sound.boom();
+}
+// tap during the party: a firework where you tapped, and everyone cheers
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function partyTap(x, y) {
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const d = camera.position.distanceTo(DINO_MID) * 0.9;
+  const pt = ray.ray.at(d, new THREE.Vector3()); pt.y = clamp(pt.y, 6, 28);
+  launchRocket(pt);
+  if (Math.random() < 0.5) { const dd = dinos[(Math.random() * dinos.length) | 0]; floatSprite(new THREE.Vector3(dd.position.x + rand(-2, 2), 10, dd.position.z + 3), hahaTex, 2, 1); Sound.giggle(); }
+}
+function updateParty(dt, t) {
+  const T = state.celebrateT;
+  // rainbow grows in
+  if (T > 1) { rainbow.visible = true; rainbow.scale.setScalar(Math.min(1, rainbow.scale.x + dt * 0.5)); }
+  // fireworks keep going
+  if (T > 2 && T > party.nextRocket) { launchRocket(); party.nextRocket = T + rand(0.7, 1.6); }
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i], u = r.userData;
+    r.position.y += u.speed * dt; r.position.x = lerp(r.position.x, u.top.x, dt * 2); r.position.z = lerp(r.position.z, u.top.z, dt * 2);
+    if (Math.random() < 0.6) burst(r.position, 0xfff3b0, 1, 0.5, 0.2, 0.4, 0.8); // sparkly trail
+    if (r.position.y >= u.top.y) { fireworkBurst(r.position, u.color); scene.remove(r); rockets.splice(i, 1); }
+  }
+  // the dinosaurs take turns giving a big happy roar
+  if (T > 5 && T > party.nextRoar) {
+    const dd = dinos[party.roarer++ % dinos.length], D = dd.userData;
+    Sound.roar(); D.roarT = 1.2;
+    floatSprite(new THREE.Vector3(dd.position.x, 13, dd.position.z + 3), roarTex, 3, 1.5);
+    for (let i = 0; i < 4; i++) floatSprite(new THREE.Vector3(dd.position.x + rand(-3, 3), 10 + rand(0, 2), dd.position.z + 4), heartTex, 1.3, 2);
+    party.nextRoar = T + rand(4, 6);
+  }
+  // more confetti now and then (and tidy away the oldest so it never piles up too much)
+  if (T > party.nextConfetti) {
+    if (T > 1) confettiRain(DINO_MID, LOW_POWER ? 60 : 100);
+    while (confetti.length > (LOW_POWER ? 260 : 420)) scene.remove(confetti.shift());
+    party.nextConfetti = T + 9;
+  }
+  // the animal friends sing along
+  const pals = animals.filter(a => a.state === 'happy');
+  if (T > 3 && T > party.nextSong && pals.length) {
+    const f = pals[(Math.random() * pals.length) | 0];
+    Sound.voiceAt(f.kind, 'happy', f.g.position, 0.5);
+    floatSprite(new THREE.Vector3(f.g.position.x, 3, f.g.position.z), Math.random() < 0.5 ? yayTex : heartTex, 1, 1.2);
+    party.nextSong = T + rand(1.5, 3);
+  }
+  // after the big moment, a small banner at the bottom: the score, and a hint to tap
+  if (T > 5 && !party.bannerShown) showWin();
 }
 function hurtHero(a) {
   state.hearts--; state.hurtT = 1.6; updateHud(); Sound.oops(); Sound.voice(a.kind, 'grumpy', 0.8);
@@ -1468,20 +1598,19 @@ function hurtHero(a) {
   else toast(bonks[a.kind], 1.5);
 }
 function showWin() {
-  state.mode = 'win';
+  party.bannerShown = true;
   const total = STAR_SPOTS.length, fTotal = animals.length;
   let n = 1; if (state.stars >= total * 0.5) n++; if (state.stars === total && state.hearts >= MAX_HEARTS - 2) n++; else if (state.stars >= total * 0.8 && state.hearts >= MAX_HEARTS / 2) n++;
   n = Math.min(3, n);
-  $('winStars').textContent = '⭐'.repeat(n) + '☆'.repeat(3 - n);
-  $('winText').innerHTML = `You collected <b>${state.stars}</b> of ${total} stars and made <b>${state.friends}</b> of ${fTotal} animal friends.<br>${n === 3 ? 'Super hero! 🦸' : 'Can you get all the stars next time?'}`;
-  $('winScreen').classList.remove('hidden');
+  $('partyScore').textContent = `🎉 ⭐ ${state.stars}/${total} stars · 🤗 ${state.friends}/${fTotal} friends`;
+  $('partyBanner').classList.remove('hidden');
 }
 
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 resetGame();
 renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); update(dt); renderer.render(scene, camera); });
-window.__game = { state, hero, animals: () => animals, dino, trex, Music, Sound }; // handy for testing
+window.__game = { state, hero, animals: () => animals, dino, trex, yellowRex, dinos, Music, Sound }; // handy for testing
 </script>
 </body>
 </html>
