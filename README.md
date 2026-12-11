@@ -1,6 +1,6 @@
 # Little Hero's Dino Hunt
 
-A cute 3D browser game for little kids. A small caped hero walks through a meadow, tickles grumpy animals with bubbles until they giggle and become friends, and wakes up a big friendly dinosaur.
+A cute 3D browser game for little kids. A small caped hero walks through a meadow, tickles grumpy animals with bubbles until they giggle and become friends, and wakes up two big friendly dinosaurs: a long-neck and a T-rex.
 
 **Play:** https://thuaddis.github.io/dino-hunt/
 
